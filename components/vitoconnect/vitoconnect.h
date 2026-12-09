@@ -49,6 +49,11 @@ class VitoConnect : public uart::UARTDevice, public PollingComponent {
     void update() override;
 
     void set_protocol(std::string protocol) { this->protocol = protocol; }
+    void set_communication_paused(bool paused);
+    bool is_communication_paused() const { return communication_paused_; }
+    void set_start_paused(bool paused) { communication_paused_ = paused; }
+    void set_pause_on_timeout(bool enabled) { pause_on_timeout_ = enabled; }
+    void set_recovery_delay(uint32_t delay) { recovery_delay_ = delay; }
     void register_datapoint(Datapoint *datapoint);
 
     void onData(std::function<void(const uint8_t* data, uint8_t length, Datapoint* dp)> callback);
@@ -72,7 +77,19 @@ class VitoConnect : public uart::UARTDevice, public PollingComponent {
   protected:
 
   private:
-    Optolink* _optolink;
+    Optolink* _optolink{nullptr};
+    bool communication_paused_{false};
+    bool pause_on_timeout_{false};
+    bool timeout_pause_pending_{false};
+    uint32_t recovery_delay_{0};
+    bool recovery_armed_{false};
+    bool enquiry_seen_{false};
+    uint32_t first_enquiry_{0};
+    uint32_t last_enquiry_{0};
+    bool startup_probe_allowed_{false};
+    uint32_t recovery_started_{0};
+    void arm_recovery_(bool startup = false);
+    void receive_paused_();
     std::vector<Datapoint*> _datapoints;
     std::string protocol;
     struct CbArg {

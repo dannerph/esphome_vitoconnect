@@ -52,7 +52,23 @@ OptolinkP300::OptolinkP300(uart::UARTDevice* uart) :
   _rcvLen(0) {}
 
 void OptolinkP300::begin() {
+  _single_reset = false;
+  _startup_probe_failed = false;
   _state = RESET;
+}
+
+void OptolinkP300::begin_startup_probe() {
+  begin();
+  _single_reset = true;
+}
+
+void OptolinkP300::begin_after_enquiry() {
+  _single_reset = false;
+  _startup_probe_failed = false;
+  // A fresh unsolicited 0x05 already establishes KW readiness; no 0x04 needed.
+  _lastMillis = millis();
+  _rcvBufferLen = 0;
+  _state = INIT;
 }
 
 void OptolinkP300::loop() {
@@ -105,12 +121,21 @@ void OptolinkP300::_reset() {
 }
 
 void OptolinkP300::_resetAck() {
-  if (_uart->read() == 0x05) {
+  if (_uart->available() && _uart->read() == 0x05) {
+    _single_reset = false;
     // received 0x05/enquiry: optolink has been reset
     _lastMillis = millis();
     _state = INIT;
   } else {
-    if (millis() - _lastMillis > 1000) {  // try again every 0,5sec
+    if (_single_reset) {
+      if (uint32_t(millis() - _lastMillis) > 5000) {
+        // Never repeat 04 during a guarded startup probe.
+        _state = UNDEF;
+        _startup_probe_failed = true;
+        _lastMillis = millis();
+        if (_queue.size() > 0) _tryOnError(TIMEOUT);
+      }
+    } else if (uint32_t(millis() - _lastMillis) > 1000) {
       _state = RESET;
     }
   }
