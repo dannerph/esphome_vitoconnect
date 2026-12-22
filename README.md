@@ -79,6 +79,92 @@ binary_sensor:
 Tested with OptoLink ESP32 adapter from here:
 <https://github.com/openv/openv/wiki/Bauanleitung-ESP32-Adafruit-Feather-Huzzah32-and-Proto-Wing>
 
+
+### Text Enumerations with Templates (lambda)
+
+Some Data Points have values with different meanings. e.g. value 0 = "off", value 1 = "on", value 3 = ... This example shows how to display the text on, off, ... instead of the values 0, 1, 2, .. in Home Assistnant.
+
+The information about the meaning of the different values of a Data Point in this example was taken from vcontrold documentation for KW.
+- data types and meaning of the values: [vcontrold.xml](https://github.com/openv/vcontrold/blob/master/xml/kw/vcontrold.xml)
+- data points using data types: [vito.xml](https://github.com/openv/vcontrold/blob/master/xml/kw/vito.xml)
+
+The IDs used in the example below are inspierd by the abbreviations used in the vcontrold.xlm.
+
+
+``` yaml
+sensor:
+
+...
+
+# read enumerations 
+  - platform: vitoconnect
+    name: "HK2: Aktuelle Betriebsart des Heizkreises (temporary)"
+    address: 0x3500
+    length: 1
+    id: ABA_enum_raw             # the template below will refer to this ID
+    internal: true               # do not provide Data Point to Home Assistant
+  - platform: vitoconnect
+    name: "HK2: Betriebsart (temporary)"
+    address: 0x3323
+    length: 1
+    accuracy_decimals: 0
+    id: BA_enum_raw
+    internal: true
+  - platform: vitoconnect
+    name: "Umschaltventil Warmwasser/Heizen (temporary)"
+    address: 0x0A10
+    length: 1
+    id: USV_enum_raw
+    internal: true
+...
+```
+
+``` yaml
+# convert enum input to text output
+text_sensor:
+  - platform: template
+    name: "HK2: Aktuelle Betriebsart des Heizkreises"  
+    icon: mdi:fire
+    lambda: |-
+      # use the ID as defined in the sensor section in the switch statement
+      switch ((int) id(ABA_enum_raw).state) {
+        #  text to be returned instead of the value of the Data Point
+        case 0: return {"Abschaltbetr. (Dauernd)"};  
+        case 1: return {"Red. Betrieb (Schaltuhr)"};
+        case 2: return {"Normalbetrieb (Schaltuhr)"};
+        case 3: return {"Normalbetrieb (Dauernd)"};
+        default: return {"Unknown"};
+      }
+    update_interval: 30s
+  - platform: template
+    name: "HK2: Betriebsart des Heizkreises"
+    icon: mdi:fire
+    lambda: |-
+      switch ((int) id(BA_enum_raw).state) {
+        case 0: return {"Abscahltbetrieb"};
+        case 1: return {"Warmwasserbetrieb"};
+        case 2: return {"Heizbetrieb + Warmwasserbetrieb"};
+        case 3: return {"Reduzierter Betrieb"};
+        case 4: return {"Normalbetrieb"};
+        default: return {"Unknown"};
+      }
+    update_interval: 30s
+  - platform: template
+    name: "Umschaltventil Warmwasser/Heizen"
+    icon: mdi:valve
+    lambda: |-
+      switch ((int) id(USV_enum_raw).state) {
+        case 0: return {"undefiniert"};
+        case 1: return {"Heizung"};
+        case 2: return {"Mittelstellung"};
+        case 3: return {"Warmwasser"};
+        default: return {"unknown"};
+      }
+    update_interval: 30s
+
+```
+Testsed with ESP8266 and ESPHome 2026.11.2 on a VScotHO.
+
 ## Credits
 
 Built based on [VitoWifi] by [Bert Melis] and inspired by [vitowifi_esphome] by [Philipp Hack].
